@@ -24,6 +24,7 @@ use Symfony\AI\Agent\Input;
 use Symfony\AI\Agent\InputProcessor\ModelOverrideInputProcessor;
 use Symfony\AI\Agent\InputProcessor\SystemPromptInputProcessor;
 use Symfony\AI\Agent\InputProcessorInterface;
+use Symfony\AI\Agent\MessageStore\InMemoryMessageStore;
 use Symfony\AI\Agent\Output;
 use Symfony\AI\Agent\OutputProcessorInterface;
 use Symfony\AI\Agent\Tests\Fixtures\MessageBagCapturingProcessor;
@@ -468,6 +469,34 @@ final class AgentTest extends TestCase
 
         $this->assertSame('Answered with approved', $resumed->getResult()->getContent());
         $this->assertSame(ExecutionStatus::Completed, $resumed->getStatus());
+    }
+
+    public function testStoredConversationWaitingForInputResumesWithTheAnswerAlone()
+    {
+        $toolCall = new ToolCall('id1', 'tool_no_params');
+        $dispatcher = new EventDispatcher();
+        $dispatcher->addListener(ToolCallRequested::class, static function (ToolCallRequested $event): void {
+            $event->waitForInput();
+        });
+
+        $roles = [];
+        $platform = MockPlatformFactory::createPlatform(static function ($model, array $input) use ($toolCall, &$roles): ResultInterface|string {
+            $roles = array_column($input['messages'], 'role');
+            $last = $input['messages'][array_key_last($input['messages'])];
+
+            return 'tool' === $last['role'] ? 'Answered with '.$last['content'] : new ToolCallResult([$toolCall]);
+        });
+
+        $agent = new Agent($platform, 'gpt-4', toolbox: new Toolbox([new ToolNoParams()], eventDispatcher: $dispatcher), messageStore: new InMemoryMessageStore());
+
+        $conversation = new MessageBag(Message::ofUser('Hello'));
+        $agent->call($conversation)->getResult();
+
+        $answer = (new MessageBag(Message::ofToolCall($toolCall, 'approved')))->withId($conversation->getId());
+        $resumed = $agent->call($answer);
+
+        $this->assertSame('Answered with approved', $resumed->getResult()->getContent());
+        $this->assertSame(['user', 'assistant', 'tool'], $roles);
     }
 
     public function testGetMessagesAppendsTheRunToTheGivenMessages()

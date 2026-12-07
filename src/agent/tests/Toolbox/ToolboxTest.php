@@ -455,6 +455,27 @@ final class ToolboxTest extends TestCase
         $this->assertSame([ToolCallRequested::class], $dispatched);
     }
 
+    public function testDenialWinsOverWaitingForInput()
+    {
+        $dispatcher = $this->createMock(EventDispatcherInterface::class);
+        $dispatcher
+            ->method('dispatch')
+            ->willReturnCallback(static function (object $event, ?string $eventName = null) {
+                if ($event instanceof ToolCallRequested) {
+                    $event->waitForInput();
+                    $event->deny('You shall not pass!');
+                }
+
+                return $event;
+            });
+
+        $toolbox = new Toolbox([new ToolSources()], eventDispatcher: $dispatcher);
+        $result = $toolbox->execute(new ToolCall('call_1234', 'tool_sources', ['query' => 'random']));
+
+        $this->assertFalse($result->isWaitingForInput());
+        $this->assertSame('You shall not pass!', $result->getResult());
+    }
+
     public function testAbsentToolThrows()
     {
         $absentTool = new Tool(new ExecutionReference(\stdClass::class, 'someMethod'), 'absent_tool', 'A tool that is not in the toolbox');

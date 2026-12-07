@@ -17,10 +17,12 @@ use PHPUnit\Framework\TestCase;
 use Symfony\AI\Agent\Execution\Update\Progress;
 use Symfony\AI\Agent\Toolbox\AmpToolExecutor;
 use Symfony\AI\Agent\Toolbox\Attribute\AsTool;
+use Symfony\AI\Agent\Toolbox\Event\ToolCallRequested;
 use Symfony\AI\Agent\Toolbox\Toolbox;
 use Symfony\AI\Agent\Toolbox\ToolboxInterface;
 use Symfony\AI\Agent\Toolbox\ToolResult;
 use Symfony\AI\Platform\Result\ToolCall;
+use Symfony\Component\EventDispatcher\EventDispatcher;
 
 use function Amp\async;
 use function Amp\delay;
@@ -125,5 +127,46 @@ final class AmpToolExecutorTest extends TestCase
         } finally {
             $this->assertSame(['failed', 'settled'], $events);
         }
+    }
+
+    public function testCallWaitingForInputIsNotRunWhileTheOthersRunAndKeepTheirPlace()
+    {
+        $tool = new #[AsTool('named_tool', 'Returns the given name.')]
+        class {
+            /**
+             * @var list<string>
+             */
+            public array $invoked = [];
+
+            public function __invoke(string $name): string
+            {
+                $this->invoked[] = $name;
+                delay(0);
+
+                return $name;
+            }
+        };
+
+        $dispatcher = new EventDispatcher();
+        $dispatcher->addListener(ToolCallRequested::class, static function (ToolCallRequested $event): void {
+            if ('first' === $event->getToolCall()->getArguments()['name']) {
+                $event->waitForInput();
+            }
+        });
+
+        $executor = new AmpToolExecutor(new Toolbox([$tool], eventDispatcher: $dispatcher));
+        $generator = $executor->execute([
+            new ToolCall('call_1', 'named_tool', ['name' => 'first']),
+            new ToolCall('call_2', 'named_tool', ['name' => 'second']),
+        ]);
+        iterator_to_array($generator);
+        $results = $generator->getReturn();
+
+        $this->assertCount(2, $results);
+        $this->assertTrue($results[0]->isWaitingForInput());
+        $this->assertSame('call_1', $results[0]->getToolCall()->getId());
+        $this->assertFalse($results[1]->isWaitingForInput());
+        $this->assertSame('second', $results[1]->getResult());
+        $this->assertSame(['second'], $tool->invoked);
     }
 }
