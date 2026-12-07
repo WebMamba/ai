@@ -18,6 +18,7 @@ use Symfony\AI\Agent\Execution\Update\Progress;
 use Symfony\AI\Agent\Execution\Update\Result as ResultUpdate;
 use Symfony\AI\Agent\Execution\UpdateInterface;
 use Symfony\AI\Agent\Toolbox\Exception\ToolNotFoundException;
+use Symfony\AI\Agent\Toolbox\FiberToolExecutor;
 use Symfony\AI\Agent\Toolbox\SequentialToolExecutor;
 use Symfony\AI\Agent\Toolbox\Source\Source;
 use Symfony\AI\Agent\Toolbox\Source\SourceCollection;
@@ -389,6 +390,39 @@ final class RunnerTest extends TestCase
         $this->assertSame([$answered, $deferred], $messages[1]->getToolCalls());
         $this->assertInstanceOf(ToolCallMessage::class, $messages[2]);
         $this->assertSame($answered, $messages[2]->getToolCall());
+    }
+
+    public function testConcurrentlyExecutedRoundAnswersTheCallsThatRanAndEndsOnAllDeferredOnes()
+    {
+        $first = new ToolCall('id1', 'tool1');
+        $second = new ToolCall('id2', 'tool2');
+        $third = new ToolCall('id3', 'tool3');
+        $executed = [];
+        $toolbox = $this->createStub(ToolboxInterface::class);
+        $toolbox->method('execute')->willReturnCallback(static function (ToolCall $toolCall) use (&$executed): ToolResult {
+            if ('id2' === $toolCall->getId()) {
+                $executed[] = 'id2';
+
+                return new ToolResult($toolCall, 'Answered');
+            }
+
+            return ToolResult::deferred($toolCall);
+        });
+
+        $runner = new Runner($this->platform(new ToolCallResult([$first, $second, $third])), $toolbox, new FiberToolExecutor($toolbox));
+        $updates = $this->collectUpdates($runner, new MessageBag(Message::ofUser('Hello')));
+
+        $resultUpdate = $updates[array_key_last($updates)];
+        $this->assertInstanceOf(ResultUpdate::class, $resultUpdate);
+        $result = $resultUpdate->getResult();
+        $this->assertInstanceOf(ToolCallResult::class, $result);
+        $this->assertSame([$first, $third], $result->getContent());
+        $this->assertSame(['id2'], $executed);
+
+        $messages = $resultUpdate->getMessages()?->getMessages() ?? [];
+        $this->assertCount(3, $messages);
+        $this->assertInstanceOf(ToolCallMessage::class, $messages[2]);
+        $this->assertSame($second, $messages[2]->getToolCall());
     }
 
     public function testDeferredToolCallEndsAStreamedRunWithTheCallPending()
