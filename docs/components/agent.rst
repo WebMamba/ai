@@ -900,6 +900,12 @@ complex logic or to reuse an agent in multiple places or hide sub-agents from th
         ->addTool($subagent, 'research_agent', 'Meaningful description for sub-agent');
     $toolbox = new Toolbox([$subagent], $metadataFactory);
 
+.. note::
+
+    A subagent cannot wait for input: the agent calling it expects an answer to its tool call. Keep tools whose
+    calls wait for input (see :ref:`agent-tool-calls-waiting-for-input`) out of a subagent's toolbox, and give
+    them to the agent talking to the user.
+
 Fault Tolerance
 ~~~~~~~~~~~~~~~
 
@@ -1068,6 +1074,7 @@ does not run, the calls of the same round that did run keep their answers, and t
 human has decided, answer the call and call the agent again with the conversation::
 
     use Symfony\AI\Agent\Toolbox\Event\ToolCallRequested;
+    use Symfony\AI\Agent\Toolbox\ToolResultConverter;
     use Symfony\AI\Platform\Message\Message;
 
     $eventDispatcher->addListener(ToolCallRequested::class, function (ToolCallRequested $event) use ($approvals): void {
@@ -1082,7 +1089,7 @@ human has decided, answer the call and call the agent again with the conversatio
     if ($execution->isSuspended()) {
         // keep $execution->getMessages() and ask the human, then once they approved:
         $toolCall = $execution->getPendingToolCalls()[0];
-        $answer = $toolbox->execute($toolCall)->getResult();
+        $answer = (new ToolResultConverter())->convert($toolbox->execute($toolCall)) ?? '';
 
         $result = $agent->call($execution->getMessages()->with(Message::ofToolCall($toolCall, $answer)))->getResult();
     }
