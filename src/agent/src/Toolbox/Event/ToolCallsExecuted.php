@@ -24,8 +24,8 @@ final class ToolCallsExecuted
     private ResultInterface $result;
 
     /**
-     * @param ToolResult[] $toolResults      the results of the tool calls that ran
-     * @param ToolCall[]   $pendingToolCalls the tool calls of the round left waiting for input
+     * @param ToolResult[]   $toolResults      the results of the tool calls that ran
+     * @param list<ToolCall> $pendingToolCalls the tool calls of the round left waiting for input
      */
     public function __construct(
         private readonly array $toolResults,
@@ -64,7 +64,7 @@ final class ToolCallsExecuted
     }
 
     /**
-     * @return ToolCall[]
+     * @return list<ToolCall>
      */
     public function getPendingToolCalls(): array
     {

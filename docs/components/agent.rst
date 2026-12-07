@@ -903,8 +903,8 @@ complex logic or to reuse an agent in multiple places or hide sub-agents from th
 .. note::
 
     A subagent cannot wait for input: the agent calling it expects an answer to its tool call. Keep tools whose
-    calls wait for input (see :ref:`agent-tool-calls-waiting-for-input`) out of a subagent's toolbox, and give
-    them to the agent talking to the user.
+    calls wait for input (see :ref:`Tool Calls Waiting for Input <agent-tool-calls-waiting-for-input>`) out of a
+    subagent's toolbox, and give them to the agent talking to the user.
 
 Fault Tolerance
 ~~~~~~~~~~~~~~~
@@ -1024,7 +1024,8 @@ tool calls and enables you to skip the next LLM call by setting a result yoursel
         }
     });
 
-When tool calls of the round wait for input (see :ref:`agent-tool-calls-waiting-for-input`), ``getToolResults()``
+When tool calls of the round wait for input (see
+:ref:`Tool Calls Waiting for Input <agent-tool-calls-waiting-for-input>`), ``getToolResults()``
 only holds the results of the calls that ran and ``getPendingToolCalls()`` lists the others. Setting a result then
 throws a :class:`Symfony\\AI\\Agent\\Exception\\LogicException`, since it would leave those calls unanswered.
 
@@ -1096,9 +1097,10 @@ human has decided, answer the call and call the agent again with the conversatio
 
 If the human declines, answer the call with their refusal instead of executing it, so the model learns why.
 
-Before calling the model, the agent checks that each tool call of the last assistant message asking for tools has
-exactly one answer, and throws an :class:`Symfony\\AI\\Agent\\Exception\\InvalidArgumentException` naming the calls
-left without one, or the answer to a call that was not requested.
+.. note::
+
+    A :class:`Symfony\\AI\\Agent\\MultiAgent\\MultiAgent` passes only the last user message to the agent it routes
+    to, so it cannot resume an agent waiting for input: call that agent directly with the answered conversation.
 
 See the :doc:`/cookbook/human-in-the-loop` cookbook article for a complete guide on building a human-in-the-loop
 confirmation system using the ``ToolCallRequested`` event.

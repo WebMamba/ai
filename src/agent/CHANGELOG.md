@@ -6,7 +6,6 @@ CHANGELOG
 
  * Add `ToolCallRequested::waitForInput()` leaving a tool call unanswered: the execution stops `WaitingForInput` with the call in `getPendingToolCalls()`, and the answers of the calls that ran are kept
  * Add `ToolCallsExecuted::getPendingToolCalls()` listing the tool calls of the round left waiting for input, `setResult()` throwing while there are any
- * Check, before the model gets the conversation, that the tool calls of the last assistant message asking for tools each have exactly one answer
  * Allow the `#[AsTool]` attribute on public methods, making the tool call the method it is placed on
  * [BC BREAK] Accept a `Symfony\AI\Platform\Model` instance as model of `Agent`, `Input`, `Output` and as `model` option of `ModelOverrideInputProcessor`, widening the return type of their `getModel()` methods to `string|Model`
  * Add an optional reason to `ExecutionInterface::cancel()` and `Exception\CancellationException` carrying it, thrown by `getResult()` of a canceled execution
