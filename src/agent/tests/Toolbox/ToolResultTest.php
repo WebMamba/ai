@@ -67,4 +67,22 @@ final class ToolResultTest extends TestCase
         $this->assertSame($source1, $sources[0]);
         $this->assertSame($source2, $sources[1]);
     }
+
+    public function testIsNotDeferredByDefault()
+    {
+        $result = new ToolResult(new ToolCall('call_123', 'my_tool'), 'result');
+
+        $this->assertFalse($result->isDeferred());
+    }
+
+    public function testDeferredResultHasNoResult()
+    {
+        $toolCall = new ToolCall('call_123', 'my_tool');
+
+        $result = ToolResult::deferred($toolCall);
+
+        $this->assertTrue($result->isDeferred());
+        $this->assertSame($toolCall, $result->getToolCall());
+        $this->assertNull($result->getResult());
+    }
 }

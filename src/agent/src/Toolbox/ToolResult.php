@@ -19,11 +19,29 @@ use Symfony\AI\Platform\Result\ToolCall;
  */
 final class ToolResult
 {
+    private bool $deferred = false;
+
     public function __construct(
         private readonly ToolCall $toolCall,
         private readonly mixed $result,
         private readonly ?SourceCollection $sources = null,
     ) {
+    }
+
+    /**
+     * The result of a tool call left unanswered, for the caller of the agent to answer.
+     */
+    public static function deferred(ToolCall $toolCall): self
+    {
+        $result = new self($toolCall, null);
+        $result->deferred = true;
+
+        return $result;
+    }
+
+    public function isDeferred(): bool
+    {
+        return $this->deferred;
     }
 
     public function getToolCall(): ToolCall

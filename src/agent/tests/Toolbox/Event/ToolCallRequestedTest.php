@@ -61,6 +61,22 @@ final class ToolCallRequestedTest extends TestCase
         $this->assertSame('Not allowed', $event->getDenialReason());
     }
 
+    public function testInitialStateIsNotDeferred()
+    {
+        $event = new ToolCallRequested($this->toolCall, $this->metadata);
+
+        $this->assertFalse($event->isDeferred());
+    }
+
+    public function testDefer()
+    {
+        $event = new ToolCallRequested($this->toolCall, $this->metadata);
+
+        $event->defer();
+
+        $this->assertTrue($event->isDeferred());
+    }
+
     public function testInitialStateHasNoResult()
     {
         $event = new ToolCallRequested($this->toolCall, $this->metadata);
@@ -101,6 +117,15 @@ final class ToolCallRequestedTest extends TestCase
         $event = new ToolCallRequested($this->toolCall, $this->metadata);
 
         $event->setResult(new ToolResult($this->toolCall, 'result'));
+
+        $this->assertTrue($event->isPropagationStopped());
+    }
+
+    public function testPropagationStoppedWhenDeferred()
+    {
+        $event = new ToolCallRequested($this->toolCall, $this->metadata);
+
+        $event->defer();
 
         $this->assertTrue($event->isPropagationStopped());
     }

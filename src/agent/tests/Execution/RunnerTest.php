@@ -363,6 +363,63 @@ final class RunnerTest extends TestCase
         $this->assertSame('', $toolMessages[0]['content']);
     }
 
+    public function testDeferredToolCallEndsTheRunWithTheCallPending()
+    {
+        $answered = new ToolCall('id1', 'tool1');
+        $deferred = new ToolCall('id2', 'tool2');
+        $toolbox = $this->createStub(ToolboxInterface::class);
+        $toolbox->method('execute')->willReturnCallback(static fn (ToolCall $toolCall): ToolResult => 'id2' === $toolCall->getId()
+            ? ToolResult::deferred($toolCall)
+            : new ToolResult($toolCall, 'Answered'));
+
+        $updates = $this->collectUpdates(
+            $this->createRunner($this->platform(new ToolCallResult([$answered, $deferred])), $toolbox),
+            new MessageBag(Message::ofUser('Hello')),
+        );
+
+        $resultUpdate = $updates[array_key_last($updates)];
+        $this->assertInstanceOf(ResultUpdate::class, $resultUpdate);
+        $result = $resultUpdate->getResult();
+        $this->assertInstanceOf(ToolCallResult::class, $result);
+        $this->assertSame([$deferred], $result->getContent());
+
+        $messages = $resultUpdate->getMessages()?->getMessages() ?? [];
+        $this->assertCount(3, $messages);
+        $this->assertInstanceOf(AssistantMessage::class, $messages[1]);
+        $this->assertSame([$answered, $deferred], $messages[1]->getToolCalls());
+        $this->assertInstanceOf(ToolCallMessage::class, $messages[2]);
+        $this->assertSame($answered, $messages[2]->getToolCall());
+    }
+
+    public function testDeferredToolCallEndsAStreamedRunWithTheCallPending()
+    {
+        $toolCall = new ToolCall('id1', 'tool1');
+        $toolbox = $this->createStub(ToolboxInterface::class);
+        $toolbox->method('execute')->willReturn(ToolResult::deferred($toolCall));
+
+        $stream = new StreamResult((static function () use ($toolCall) {
+            yield new TextDelta('Let me check.');
+            yield new ToolCallComplete([$toolCall]);
+        })());
+
+        $updates = $this->collectUpdates(
+            $this->createRunner($this->platform($stream), $toolbox),
+            new MessageBag(Message::ofUser('Hello')),
+        );
+
+        $resultUpdate = $updates[array_key_last($updates)];
+        $this->assertInstanceOf(ResultUpdate::class, $resultUpdate);
+        $result = $resultUpdate->getResult();
+        $this->assertInstanceOf(ToolCallResult::class, $result);
+        $this->assertSame([$toolCall], $result->getContent());
+
+        $messages = $resultUpdate->getMessages()?->getMessages() ?? [];
+        $this->assertCount(2, $messages);
+        $this->assertInstanceOf(AssistantMessage::class, $messages[1]);
+        $this->assertSame('Let me check.', $messages[1]->asText());
+        $this->assertSame([$toolCall], $messages[1]->getToolCalls());
+    }
+
     public function testMultiPartResultContainingAToolCallGetsExecuted()
     {
         $toolCall = new ToolCall('id1', 'tool1', ['arg1' => 'value1']);

@@ -259,12 +259,14 @@ Symfony\AI\Agent\Toolbox\Event\ToolCallFailed::getException(): public function g
 Symfony\AI\Agent\Toolbox\Event\ToolCallFailed::getTool(): public function getTool(): object
 Symfony\AI\Agent\Toolbox\Event\ToolCallRequested: final class implements Psr\EventDispatcher\StoppableEventInterface
 Symfony\AI\Agent\Toolbox\Event\ToolCallRequested::__construct(): public function __construct(Symfony\AI\Platform\Result\ToolCall $toolCall, Symfony\AI\Platform\Tool\Tool $definition)
+Symfony\AI\Agent\Toolbox\Event\ToolCallRequested::defer(): public function defer(): void
 Symfony\AI\Agent\Toolbox\Event\ToolCallRequested::deny(): public function deny(null|string $reason = null): void
 Symfony\AI\Agent\Toolbox\Event\ToolCallRequested::getDefinition(): public function getDefinition(): Symfony\AI\Platform\Tool\Tool
 Symfony\AI\Agent\Toolbox\Event\ToolCallRequested::getDenialReason(): public function getDenialReason(): null|string
 Symfony\AI\Agent\Toolbox\Event\ToolCallRequested::getResult(): public function getResult(): Symfony\AI\Agent\Toolbox\ToolResult|null
 Symfony\AI\Agent\Toolbox\Event\ToolCallRequested::getToolCall(): public function getToolCall(): Symfony\AI\Platform\Result\ToolCall
 Symfony\AI\Agent\Toolbox\Event\ToolCallRequested::hasResult(): public function hasResult(): bool
+Symfony\AI\Agent\Toolbox\Event\ToolCallRequested::isDeferred(): public function isDeferred(): bool
 Symfony\AI\Agent\Toolbox\Event\ToolCallRequested::isDenied(): public function isDenied(): bool
 Symfony\AI\Agent\Toolbox\Event\ToolCallRequested::isPropagationStopped(): public function isPropagationStopped(): bool
 Symfony\AI\Agent\Toolbox\Event\ToolCallRequested::setResult(): public function setResult(Symfony\AI\Agent\Toolbox\ToolResult $result): void
@@ -364,9 +366,11 @@ Symfony\AI\Agent\Toolbox\ToolFactory\ReflectionToolFactory::__construct(): publi
 Symfony\AI\Agent\Toolbox\ToolFactory\ReflectionToolFactory::getTool(): public function getTool(object|string $reference): iterable
 Symfony\AI\Agent\Toolbox\ToolResult: final class
 Symfony\AI\Agent\Toolbox\ToolResult::__construct(): public function __construct(Symfony\AI\Platform\Result\ToolCall $toolCall, mixed $result, Symfony\AI\Agent\Toolbox\Source\SourceCollection|null $sources = null)
+Symfony\AI\Agent\Toolbox\ToolResult::deferred(): public static function deferred(Symfony\AI\Platform\Result\ToolCall $toolCall): self
 Symfony\AI\Agent\Toolbox\ToolResult::getResult(): public function getResult(): mixed
 Symfony\AI\Agent\Toolbox\ToolResult::getSources(): public function getSources(): Symfony\AI\Agent\Toolbox\Source\SourceCollection|null
 Symfony\AI\Agent\Toolbox\ToolResult::getToolCall(): public function getToolCall(): Symfony\AI\Platform\Result\ToolCall
+Symfony\AI\Agent\Toolbox\ToolResult::isDeferred(): public function isDeferred(): bool
 Symfony\AI\Agent\Toolbox\ToolResultConverter: final class
 Symfony\AI\Agent\Toolbox\ToolResultConverter::__construct(): public function __construct(Symfony\Component\Serializer\SerializerInterface $serializer = new \Symfony\Component\Serializer\Serializer([new \Symfony\Component\Serializer\Normalizer\JsonSerializableNormalizer(), new \Symfony\Component\Serializer\Normalizer\DateTimeNormalizer(), new \Symfony\Component\Serializer\Normalizer\BackedEnumNormalizer(), new \Symfony\Component\Serializer\Normalizer\ObjectNormalizer()], [new \Symfony\Component\Serializer\Encoder\JsonEncoder()]))
 Symfony\AI\Agent\Toolbox\ToolResultConverter::convert(): public function convert(Symfony\AI\Agent\Toolbox\ToolResult $toolResult): null|string

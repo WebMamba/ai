@@ -18,6 +18,7 @@ use Symfony\AI\Agent\AgentInterface;
 use Symfony\AI\Agent\Exception\InvalidArgumentException;
 use Symfony\AI\Agent\Exception\MaxIterationsExceededException;
 use Symfony\AI\Agent\Exception\RuntimeException;
+use Symfony\AI\Agent\Execution\ExecutionStatus;
 use Symfony\AI\Agent\Execution\Update\Progress;
 use Symfony\AI\Agent\Input;
 use Symfony\AI\Agent\InputProcessor\ModelOverrideInputProcessor;
@@ -26,6 +27,9 @@ use Symfony\AI\Agent\InputProcessorInterface;
 use Symfony\AI\Agent\Output;
 use Symfony\AI\Agent\OutputProcessorInterface;
 use Symfony\AI\Agent\Tests\Fixtures\MessageBagCapturingProcessor;
+use Symfony\AI\Agent\Tests\Fixtures\Tool\ToolNoParams;
+use Symfony\AI\Agent\Toolbox\Event\ToolCallRequested;
+use Symfony\AI\Agent\Toolbox\Toolbox;
 use Symfony\AI\Agent\Toolbox\ToolboxInterface;
 use Symfony\AI\Agent\Toolbox\ToolResult;
 use Symfony\AI\Agent\Toolbox\ToolResultConverter;
@@ -55,6 +59,7 @@ use Symfony\AI\Platform\Test\MockPlatformFactory;
 use Symfony\AI\Platform\TokenUsage\TokenUsage;
 use Symfony\AI\Platform\Tool\ExecutionReference;
 use Symfony\AI\Platform\Tool\Tool;
+use Symfony\Component\EventDispatcher\EventDispatcher;
 use Symfony\Component\Serializer\SerializerInterface;
 use Symfony\Contracts\HttpClient\ResponseInterface;
 
@@ -435,6 +440,34 @@ final class AgentTest extends TestCase
 
         $this->assertCount(1, $toolMessages);
         $this->assertSame('converted result', $toolMessages[0]['content']);
+    }
+
+    public function testDeferredToolCallWaitsForInputAndTheAnswerResumesTheConversation()
+    {
+        $toolCall = new ToolCall('id1', 'tool_no_params');
+        $dispatcher = new EventDispatcher();
+        $dispatcher->addListener(ToolCallRequested::class, static function (ToolCallRequested $event): void {
+            $event->defer();
+        });
+
+        $platform = MockPlatformFactory::createPlatform(static function ($model, array $input) use ($toolCall): ResultInterface|string {
+            $last = $input['messages'][array_key_last($input['messages'])];
+
+            return 'tool' === $last['role'] ? 'Answered with '.$last['content'] : new ToolCallResult([$toolCall]);
+        });
+
+        $agent = new Agent($platform, 'gpt-4', toolbox: new Toolbox([new ToolNoParams()], eventDispatcher: $dispatcher));
+
+        $execution = $agent->call(new MessageBag(Message::ofUser('Hello')));
+        $execution->getResult();
+
+        $this->assertSame(ExecutionStatus::WaitingForInput, $execution->getStatus());
+        $this->assertSame([$toolCall], $execution->getPendingToolCalls());
+
+        $resumed = $agent->call($execution->getMessages()->with(Message::ofToolCall($toolCall, 'approved')));
+
+        $this->assertSame('Answered with approved', $resumed->getResult()->getContent());
+        $this->assertSame(ExecutionStatus::Completed, $resumed->getStatus());
     }
 
     public function testGetMessagesAppendsTheRunToTheGivenMessages()

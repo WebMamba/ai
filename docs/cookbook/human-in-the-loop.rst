@@ -124,8 +124,9 @@ your application context — CLI, web, async, etc.::
         }
     }
 
-For web applications, you might store pending confirmations in a database and wait for a user
-response through an HTTP endpoint or WebSocket.
+A web request cannot wait for the user to answer. Defer the call instead of asking: the agent stops
+waiting for input, you keep its messages and ask the user, and you call the agent again once they
+answered (see :ref:`Deferring a Tool Call <agent-deferring-tool-calls>`).
 
 .. tip::
 

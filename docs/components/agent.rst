@@ -1056,6 +1056,35 @@ skip execution and return a custom result instead. Doing nothing lets the call p
         }
     });
 
+.. _agent-deferring-tool-calls:
+
+To ask a human before the call runs, without blocking the request, call ``$event->defer()`` instead. The tool
+does not run, the calls of the same round that did run keep their answers, and the agent stops: its execution is
+``WaitingForInput`` and ``getPendingToolCalls()`` lists the deferred call (see `Execution Status`_). Once the
+human has decided, answer the call and call the agent again with the conversation::
+
+    use Symfony\AI\Agent\Toolbox\Event\ToolCallRequested;
+    use Symfony\AI\Platform\Message\Message;
+
+    $eventDispatcher->addListener(ToolCallRequested::class, function (ToolCallRequested $event) use ($approvals): void {
+        if ('delete_account' === $event->getToolCall()->getName() && !$approvals->isApproved($event->getToolCall())) {
+            $event->defer();
+        }
+    });
+
+    $execution = $agent->call($messages);
+    $execution->getResult();
+
+    if ($execution->isSuspended()) {
+        // keep $execution->getMessages() and ask the human, then once they approved:
+        $toolCall = $execution->getPendingToolCalls()[0];
+        $answer = $toolbox->execute($toolCall)->getResult();
+
+        $result = $agent->call($execution->getMessages()->with(Message::ofToolCall($toolCall, $answer)))->getResult();
+    }
+
+If the human declines, answer the call with their refusal instead of executing it, so the model learns why.
+
 See the :doc:`/cookbook/human-in-the-loop` cookbook article for a complete guide on building a human-in-the-loop
 confirmation system using the ``ToolCallRequested`` event.
 

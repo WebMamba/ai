@@ -431,6 +431,30 @@ final class ToolboxTest extends TestCase
         $this->assertEqualsCanonicalizing(['foo' => 'bar'], $result->getResult());
     }
 
+    public function testDeferredToolCallIsNotExecuted()
+    {
+        $dispatched = [];
+        $dispatcher = $this->createMock(EventDispatcherInterface::class);
+        $dispatcher
+            ->method('dispatch')
+            ->willReturnCallback(static function (object $event, ?string $eventName = null) use (&$dispatched) {
+                $dispatched[] = $event::class;
+                if ($event instanceof ToolCallRequested) {
+                    $event->defer();
+                }
+
+                return $event;
+            });
+
+        $toolCall = new ToolCall('call_1234', 'tool_sources', ['query' => 'random']);
+        $toolbox = new Toolbox([new ToolSources()], eventDispatcher: $dispatcher);
+        $result = $toolbox->execute($toolCall);
+
+        $this->assertTrue($result->isDeferred());
+        $this->assertSame($toolCall, $result->getToolCall());
+        $this->assertSame([ToolCallRequested::class], $dispatched);
+    }
+
     public function testAbsentToolThrows()
     {
         $absentTool = new Tool(new ExecutionReference(\stdClass::class, 'someMethod'), 'absent_tool', 'A tool that is not in the toolbox');

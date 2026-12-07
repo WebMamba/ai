@@ -82,6 +82,7 @@ final class Runner
         $sources = new SourceCollection();
         $metadata = new Metadata();
         $iterations = 0;
+        $waitingMessages = null;
 
         while (true) {
             $deferredResult = $this->platform->invoke($model, $messages, $options);
@@ -130,7 +131,14 @@ final class Runner
             $toolResults = yield from $this->toolExecutor->execute($toolCalls);
 
             $messages = $messages->with($this->toAssistantMessage($result, $assistantMessage, $result->getMetadata()->all()));
+            $deferredCalls = [];
             foreach ($toolResults as $i => $toolResult) {
+                if ($toolResult->isDeferred()) {
+                    $deferredCalls[] = $toolCalls[$i];
+
+                    continue;
+                }
+
                 // a tool returning nothing still has to answer its call
                 $messages = $messages->with(Message::ofToolCall($toolCalls[$i], $this->resultConverter->convert($toolResult) ?? ''));
 
@@ -141,6 +149,14 @@ final class Runner
 
             if (null !== $onToolRound) {
                 $onToolRound($messages);
+            }
+
+            if ([] !== $deferredCalls) {
+                // the round's assistant message is already part of the conversation, the deferred calls end it
+                $result = new ToolCallResult($deferredCalls);
+                $waitingMessages = $messages;
+
+                break;
             }
 
             $event = new ToolCallsExecuted($toolResults);
@@ -158,9 +174,11 @@ final class Runner
         if ($this->includeSources) {
             $roundMetadata['sources'] = $sources;
         }
-        $answer = fn (?ResultInterface $replacement = null): MessageBag => $messages->with(null === $replacement
-            ? $this->toAssistantMessage($result, $assistantMessage, $roundMetadata)
-            : $this->toAssistantMessage($replacement, null, $roundMetadata));
+        $answer = null !== $waitingMessages
+            ? static fn (): MessageBag => $waitingMessages
+            : fn (?ResultInterface $replacement = null): MessageBag => $messages->with(null === $replacement
+                ? $this->toAssistantMessage($result, $assistantMessage, $roundMetadata)
+                : $this->toAssistantMessage($replacement, null, $roundMetadata));
 
         // Merged in order, so mergeable values like the token usage add up and the final result's own values win
         $metadata->merge($result->getMetadata());
