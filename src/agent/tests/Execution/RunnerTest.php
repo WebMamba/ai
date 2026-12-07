@@ -12,11 +12,13 @@
 namespace Symfony\AI\Agent\Tests\Execution;
 
 use PHPUnit\Framework\TestCase;
+use Symfony\AI\Agent\Exception\InvalidArgumentException;
 use Symfony\AI\Agent\Exception\MaxIterationsExceededException;
 use Symfony\AI\Agent\Execution\Runner;
 use Symfony\AI\Agent\Execution\Update\Progress;
 use Symfony\AI\Agent\Execution\Update\Result as ResultUpdate;
 use Symfony\AI\Agent\Execution\UpdateInterface;
+use Symfony\AI\Agent\Toolbox\Event\ToolCallsExecuted;
 use Symfony\AI\Agent\Toolbox\Exception\ToolNotFoundException;
 use Symfony\AI\Agent\Toolbox\FiberToolExecutor;
 use Symfony\AI\Agent\Toolbox\SequentialToolExecutor;
@@ -63,6 +65,7 @@ use Symfony\AI\Platform\TokenUsage\TokenUsage;
 use Symfony\AI\Platform\TokenUsage\TokenUsageAggregation;
 use Symfony\AI\Platform\Tool\ExecutionReference;
 use Symfony\AI\Platform\Tool\Tool;
+use Symfony\Component\EventDispatcher\EventDispatcher;
 
 final class RunnerTest extends TestCase
 {
@@ -423,6 +426,91 @@ final class RunnerTest extends TestCase
         $this->assertCount(3, $messages);
         $this->assertInstanceOf(ToolCallMessage::class, $messages[2]);
         $this->assertSame($second, $messages[2]->getToolCall());
+    }
+
+    public function testToolCallsExecutedOfARoundWaitingForInputCarriesTheAnsweredResultsAndThePendingCalls()
+    {
+        $answered = new ToolCall('id1', 'tool1');
+        $waiting = new ToolCall('id2', 'tool2');
+        $toolbox = $this->createStub(ToolboxInterface::class);
+        $toolbox->method('execute')->willReturnCallback(static fn (ToolCall $toolCall): ToolResult => 'id2' === $toolCall->getId()
+            ? ToolResult::waitingForInput($toolCall)
+            : new ToolResult($toolCall, 'Answered'));
+
+        $events = [];
+        $dispatcher = new EventDispatcher();
+        $dispatcher->addListener(ToolCallsExecuted::class, static function (ToolCallsExecuted $event) use (&$events): void {
+            $events[] = $event;
+        });
+
+        $runner = new Runner($this->platform(new ToolCallResult([$answered, $waiting])), $toolbox, new SequentialToolExecutor($toolbox), eventDispatcher: $dispatcher);
+        $this->collectUpdates($runner, new MessageBag(Message::ofUser('Hello')));
+
+        $this->assertCount(1, $events);
+        $this->assertCount(1, $events[0]->getToolResults());
+        $this->assertSame($answered, $events[0]->getToolResults()[0]->getToolCall());
+        $this->assertSame([$waiting], $events[0]->getPendingToolCalls());
+    }
+
+    public function testConversationLeavingAToolCallWithoutAnswerIsRejectedBeforeTheModelGetsIt()
+    {
+        $answered = new ToolCall('id1', 'get_forecast');
+        $forgotten = new ToolCall('id2', 'reserve_mooring');
+        $messages = new MessageBag(
+            Message::ofUser('Hello'),
+            Message::ofAssistant(new ToolCallResult([$answered, $forgotten])),
+            Message::ofToolCall($answered, 'Wind W 15kn'),
+        );
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('The conversation leaves tool call(s) "id2" (reserve_mooring) without an answer: answer each one before calling the agent again.');
+
+        $this->drive($this->createRunner($this->platform(), $this->createStub(ToolboxInterface::class)), $messages);
+    }
+
+    public function testConversationAnsweringAToolCallTheModelDidNotRequestIsRejected()
+    {
+        $requested = new ToolCall('id1', 'reserve_mooring');
+        $messages = new MessageBag(
+            Message::ofUser('Hello'),
+            Message::ofAssistant(new ToolCallResult([$requested])),
+            Message::ofToolCall($requested, 'Reserved'),
+            Message::ofToolCall(new ToolCall('id9', 'delete_account'), 'Deleted'),
+        );
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('The conversation answers tool call "id9" (delete_account), which the last assistant message did not request or which was already answered.');
+
+        $this->drive($this->createRunner($this->platform(), $this->createStub(ToolboxInterface::class)), $messages);
+    }
+
+    public function testConversationAnsweringAToolCallTwiceIsRejected()
+    {
+        $requested = new ToolCall('id1', 'reserve_mooring');
+        $messages = new MessageBag(
+            Message::ofUser('Hello'),
+            Message::ofAssistant(new ToolCallResult([$requested])),
+            Message::ofToolCall($requested, 'Reserved'),
+            Message::ofToolCall($requested, 'Reserved again'),
+        );
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('The conversation answers tool call "id1" (reserve_mooring), which the last assistant message did not request or which was already answered.');
+
+        $this->drive($this->createRunner($this->platform(), $this->createStub(ToolboxInterface::class)), $messages);
+    }
+
+    public function testConversationCutInTheMiddleOfAnEarlierToolRoundIsAccepted()
+    {
+        $messages = new MessageBag(
+            Message::ofToolCall(new ToolCall('id0', 'get_forecast'), 'Wind W 15kn'),
+            Message::ofAssistant('The wind blows from the west.'),
+            Message::ofUser('Thanks'),
+        );
+
+        $result = $this->drive($this->createRunner($this->platform(new TextResult('You are welcome.')), $this->createStub(ToolboxInterface::class)), $messages);
+
+        $this->assertSame('You are welcome.', $result->getContent());
     }
 
     public function testToolCallWaitingForInputEndsAStreamedRunWithTheCallPending()

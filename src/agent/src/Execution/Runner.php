@@ -11,6 +11,7 @@
 
 namespace Symfony\AI\Agent\Execution;
 
+use Symfony\AI\Agent\Exception\InvalidArgumentException;
 use Symfony\AI\Agent\Exception\MaxIterationsExceededException;
 use Symfony\AI\Agent\Execution\Update\Progress;
 use Symfony\AI\Agent\Execution\Update\Result as ResultUpdate;
@@ -26,6 +27,7 @@ use Symfony\AI\Platform\Message\Content\Text;
 use Symfony\AI\Platform\Message\Content\Thinking;
 use Symfony\AI\Platform\Message\Message;
 use Symfony\AI\Platform\Message\MessageBag;
+use Symfony\AI\Platform\Message\ToolCallMessage;
 use Symfony\AI\Platform\Metadata\Metadata;
 use Symfony\AI\Platform\Model;
 use Symfony\AI\Platform\PlatformInterface;
@@ -77,6 +79,8 @@ final class Runner
      */
     public function run(string|Model $model, MessageBag $messages, array $options, ?Cancellation $cancellation = null, ?\Closure $onToolRound = null): \Generator
     {
+        $this->assertToolCallsAreAnswered($messages);
+
         [$options, $allowedTools] = $this->exposeTools($options);
 
         $sources = new SourceCollection();
@@ -132,6 +136,7 @@ final class Runner
 
             $messages = $messages->with($this->toAssistantMessage($result, $assistantMessage, $result->getMetadata()->all()));
             $waitingCalls = [];
+            $answeredResults = [];
             foreach ($toolResults as $i => $toolResult) {
                 if ($toolResult->isWaitingForInput()) {
                     $waitingCalls[] = $toolCalls[$i];
@@ -139,6 +144,7 @@ final class Runner
                     continue;
                 }
 
+                $answeredResults[] = $toolResult;
                 // a tool returning nothing still has to answer its call
                 $messages = $messages->with(Message::ofToolCall($toolCalls[$i], $this->resultConverter->convert($toolResult) ?? ''));
 
@@ -151,6 +157,9 @@ final class Runner
                 $onToolRound($messages);
             }
 
+            $event = new ToolCallsExecuted($answeredResults, $waitingCalls);
+            $this->eventDispatcher?->dispatch($event);
+
             if ([] !== $waitingCalls) {
                 // the round's assistant message is already part of the conversation, the calls waiting for input end it
                 $result = new ToolCallResult($waitingCalls);
@@ -158,9 +167,6 @@ final class Runner
 
                 break;
             }
-
-            $event = new ToolCallsExecuted($toolResults);
-            $this->eventDispatcher?->dispatch($event);
 
             if ($event->hasResult()) {
                 $result = $event->getResult();
@@ -189,6 +195,58 @@ final class Runner
         }
 
         yield new ResultUpdate($result, $answer);
+    }
+
+    /**
+     * The tool calls of the last assistant message asking for tools each need one answer before the model gets the
+     * conversation again, e.g. when resuming an execution that waited for input. Earlier messages are not checked,
+     * since an input processor may have cut the history in the middle of a tool round.
+     *
+     * @throws InvalidArgumentException
+     */
+    private function assertToolCallsAreAnswered(MessageBag $messages): void
+    {
+        $tail = [];
+        foreach (array_reverse($messages->getMessages()) as $message) {
+            array_unshift($tail, $message);
+            if ($message instanceof AssistantMessage && $message->hasToolCalls()) {
+                break;
+            }
+        }
+
+        $request = array_shift($tail);
+        if (!$request instanceof AssistantMessage || !$request->hasToolCalls()) {
+            return;
+        }
+
+        $open = [];
+        foreach ($request->getToolCalls() as $toolCall) {
+            $open[$toolCall->getId()] = $toolCall->getName();
+        }
+
+        foreach ($tail as $message) {
+            if (!$message instanceof ToolCallMessage) {
+                break;
+            }
+
+            $toolCall = $message->getToolCall();
+            if (!isset($open[$toolCall->getId()])) {
+                throw new InvalidArgumentException(\sprintf('The conversation answers tool call "%s" (%s), which the last assistant message did not request or which was already answered.', $toolCall->getId(), $toolCall->getName()));
+            }
+
+            unset($open[$toolCall->getId()]);
+        }
+
+        if ([] === $open) {
+            return;
+        }
+
+        $calls = [];
+        foreach ($open as $id => $name) {
+            $calls[] = \sprintf('"%s" (%s)', $id, $name);
+        }
+
+        throw new InvalidArgumentException(\sprintf('The conversation leaves tool call(s) %s without an answer: answer each one before calling the agent again.', implode(', ', $calls)));
     }
 
     /**

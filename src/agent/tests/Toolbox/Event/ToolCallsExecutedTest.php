@@ -12,6 +12,7 @@
 namespace Symfony\AI\Agent\Tests\Toolbox\Event;
 
 use PHPUnit\Framework\TestCase;
+use Symfony\AI\Agent\Exception\LogicException;
 use Symfony\AI\Agent\Toolbox\Event\ToolCallsExecuted;
 use Symfony\AI\Agent\Toolbox\ToolResult;
 use Symfony\AI\Platform\Result\TextResult;
@@ -47,5 +48,31 @@ final class ToolCallsExecutedTest extends TestCase
 
         $this->assertTrue($event->hasResult());
         $this->assertSame($result, $event->getResult());
+    }
+
+    public function testNoPendingToolCallsByDefault()
+    {
+        $event = new ToolCallsExecuted([]);
+
+        $this->assertSame([], $event->getPendingToolCalls());
+    }
+
+    public function testGetPendingToolCalls()
+    {
+        $pending = [new ToolCall('tool2', 'bar')];
+
+        $event = new ToolCallsExecuted([new ToolResult(new ToolCall('tool1', 'foo'), 'result1')], $pending);
+
+        $this->assertSame($pending, $event->getPendingToolCalls());
+    }
+
+    public function testSetResultFailsWhileToolCallsWaitForInput()
+    {
+        $event = new ToolCallsExecuted([], [new ToolCall('tool2', 'reserve_mooring')]);
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('Cannot set a result while tool calls wait for input: "reserve_mooring".');
+
+        $event->setResult(new TextResult('Done'));
     }
 }
