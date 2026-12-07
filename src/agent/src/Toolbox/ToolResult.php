@@ -19,7 +19,7 @@ use Symfony\AI\Platform\Result\ToolCall;
  */
 final class ToolResult
 {
-    private bool $deferred = false;
+    private bool $waitingForInput = false;
 
     public function __construct(
         private readonly ToolCall $toolCall,
@@ -31,17 +31,17 @@ final class ToolResult
     /**
      * The result of a tool call left unanswered, for the caller of the agent to answer.
      */
-    public static function deferred(ToolCall $toolCall): self
+    public static function waitingForInput(ToolCall $toolCall): self
     {
         $result = new self($toolCall, null);
-        $result->deferred = true;
+        $result->waitingForInput = true;
 
         return $result;
     }
 
-    public function isDeferred(): bool
+    public function isWaitingForInput(): bool
     {
-        return $this->deferred;
+        return $this->waitingForInput;
     }
 
     public function getToolCall(): ToolCall

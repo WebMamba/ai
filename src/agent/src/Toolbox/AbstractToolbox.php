@@ -51,10 +51,10 @@ abstract class AbstractToolbox implements ToolboxInterface
             return new ToolResult($toolCall, $event->getDenialReason() ?? 'Tool execution denied.');
         }
 
-        if ($event->isDeferred()) {
-            $this->logger->debug(\sprintf('Tool "%s" deferred.', $toolCall->getName()));
+        if ($event->isWaitingForInput()) {
+            $this->logger->debug(\sprintf('Tool "%s" waits for input.', $toolCall->getName()));
 
-            return ToolResult::deferred($toolCall);
+            return ToolResult::waitingForInput($toolCall);
         }
 
         if ($event->hasResult()) {

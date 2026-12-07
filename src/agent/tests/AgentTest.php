@@ -442,12 +442,12 @@ final class AgentTest extends TestCase
         $this->assertSame('converted result', $toolMessages[0]['content']);
     }
 
-    public function testDeferredToolCallWaitsForInputAndTheAnswerResumesTheConversation()
+    public function testToolCallWaitingForInputStopsTheAgentAndTheAnswerResumesTheConversation()
     {
         $toolCall = new ToolCall('id1', 'tool_no_params');
         $dispatcher = new EventDispatcher();
         $dispatcher->addListener(ToolCallRequested::class, static function (ToolCallRequested $event): void {
-            $event->defer();
+            $event->waitForInput();
         });
 
         $platform = MockPlatformFactory::createPlatform(static function ($model, array $input) use ($toolCall): ResultInterface|string {

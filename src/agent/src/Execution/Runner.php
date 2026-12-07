@@ -131,10 +131,10 @@ final class Runner
             $toolResults = yield from $this->toolExecutor->execute($toolCalls);
 
             $messages = $messages->with($this->toAssistantMessage($result, $assistantMessage, $result->getMetadata()->all()));
-            $deferredCalls = [];
+            $waitingCalls = [];
             foreach ($toolResults as $i => $toolResult) {
-                if ($toolResult->isDeferred()) {
-                    $deferredCalls[] = $toolCalls[$i];
+                if ($toolResult->isWaitingForInput()) {
+                    $waitingCalls[] = $toolCalls[$i];
 
                     continue;
                 }
@@ -151,9 +151,9 @@ final class Runner
                 $onToolRound($messages);
             }
 
-            if ([] !== $deferredCalls) {
-                // the round's assistant message is already part of the conversation, the deferred calls end it
-                $result = new ToolCallResult($deferredCalls);
+            if ([] !== $waitingCalls) {
+                // the round's assistant message is already part of the conversation, the calls waiting for input end it
+                $result = new ToolCallResult($waitingCalls);
                 $waitingMessages = $messages;
 
                 break;

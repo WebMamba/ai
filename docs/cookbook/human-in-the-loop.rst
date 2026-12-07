@@ -124,9 +124,9 @@ your application context — CLI, web, async, etc.::
         }
     }
 
-A web request cannot wait for the user to answer. Defer the call instead of asking: the agent stops
-waiting for input, you keep its messages and ask the user, and you call the agent again once they
-answered (see :ref:`Deferring a Tool Call <agent-deferring-tool-calls>`).
+A web request cannot wait for the user to answer. Call ``$event->waitForInput()`` instead of asking: the
+agent stops, you keep its messages and ask the user, and you call the agent again once they
+answered (see :ref:`Tool Calls Waiting for Input <agent-tool-calls-waiting-for-input>`).
 
 .. tip::
 

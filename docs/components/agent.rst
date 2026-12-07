@@ -1056,11 +1056,11 @@ skip execution and return a custom result instead. Doing nothing lets the call p
         }
     });
 
-.. _agent-deferring-tool-calls:
+.. _agent-tool-calls-waiting-for-input:
 
-To ask a human before the call runs, without blocking the request, call ``$event->defer()`` instead. The tool
+To ask a human before the call runs, without blocking the request, call ``$event->waitForInput()`` instead. The tool
 does not run, the calls of the same round that did run keep their answers, and the agent stops: its execution is
-``WaitingForInput`` and ``getPendingToolCalls()`` lists the deferred call (see `Execution Status`_). Once the
+``WaitingForInput`` and ``getPendingToolCalls()`` lists the call (see `Execution Status`_). Once the
 human has decided, answer the call and call the agent again with the conversation::
 
     use Symfony\AI\Agent\Toolbox\Event\ToolCallRequested;
@@ -1068,7 +1068,7 @@ human has decided, answer the call and call the agent again with the conversatio
 
     $eventDispatcher->addListener(ToolCallRequested::class, function (ToolCallRequested $event) use ($approvals): void {
         if ('delete_account' === $event->getToolCall()->getName() && !$approvals->isApproved($event->getToolCall())) {
-            $event->defer();
+            $event->waitForInput();
         }
     });
 

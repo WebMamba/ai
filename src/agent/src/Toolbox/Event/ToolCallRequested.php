@@ -22,7 +22,7 @@ use Symfony\AI\Platform\Tool\Tool;
 final class ToolCallRequested implements StoppableEventInterface
 {
     private bool $denied = false;
-    private bool $deferred = false;
+    private bool $waitingForInput = false;
     private ?string $denialReason = null;
     private ?ToolResult $result = null;
 
@@ -64,14 +64,14 @@ final class ToolCallRequested implements StoppableEventInterface
     /**
      * Leave the tool call unanswered: the agent stops, waiting for input, with the call pending.
      */
-    public function defer(): void
+    public function waitForInput(): void
     {
-        $this->deferred = true;
+        $this->waitingForInput = true;
     }
 
-    public function isDeferred(): bool
+    public function isWaitingForInput(): bool
     {
-        return $this->deferred;
+        return $this->waitingForInput;
     }
 
     /**
@@ -94,6 +94,6 @@ final class ToolCallRequested implements StoppableEventInterface
 
     public function isPropagationStopped(): bool
     {
-        return $this->denied || $this->deferred || null !== $this->result;
+        return $this->denied || $this->waitingForInput || null !== $this->result;
     }
 }

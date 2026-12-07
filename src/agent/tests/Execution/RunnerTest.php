@@ -364,17 +364,17 @@ final class RunnerTest extends TestCase
         $this->assertSame('', $toolMessages[0]['content']);
     }
 
-    public function testDeferredToolCallEndsTheRunWithTheCallPending()
+    public function testToolCallWaitingForInputEndsTheRunWithTheCallPending()
     {
         $answered = new ToolCall('id1', 'tool1');
-        $deferred = new ToolCall('id2', 'tool2');
+        $waiting = new ToolCall('id2', 'tool2');
         $toolbox = $this->createStub(ToolboxInterface::class);
         $toolbox->method('execute')->willReturnCallback(static fn (ToolCall $toolCall): ToolResult => 'id2' === $toolCall->getId()
-            ? ToolResult::deferred($toolCall)
+            ? ToolResult::waitingForInput($toolCall)
             : new ToolResult($toolCall, 'Answered'));
 
         $updates = $this->collectUpdates(
-            $this->createRunner($this->platform(new ToolCallResult([$answered, $deferred])), $toolbox),
+            $this->createRunner($this->platform(new ToolCallResult([$answered, $waiting])), $toolbox),
             new MessageBag(Message::ofUser('Hello')),
         );
 
@@ -382,17 +382,17 @@ final class RunnerTest extends TestCase
         $this->assertInstanceOf(ResultUpdate::class, $resultUpdate);
         $result = $resultUpdate->getResult();
         $this->assertInstanceOf(ToolCallResult::class, $result);
-        $this->assertSame([$deferred], $result->getContent());
+        $this->assertSame([$waiting], $result->getContent());
 
         $messages = $resultUpdate->getMessages()?->getMessages() ?? [];
         $this->assertCount(3, $messages);
         $this->assertInstanceOf(AssistantMessage::class, $messages[1]);
-        $this->assertSame([$answered, $deferred], $messages[1]->getToolCalls());
+        $this->assertSame([$answered, $waiting], $messages[1]->getToolCalls());
         $this->assertInstanceOf(ToolCallMessage::class, $messages[2]);
         $this->assertSame($answered, $messages[2]->getToolCall());
     }
 
-    public function testConcurrentlyExecutedRoundAnswersTheCallsThatRanAndEndsOnAllDeferredOnes()
+    public function testConcurrentlyExecutedRoundAnswersTheCallsThatRanAndEndsOnAllWaitingOnes()
     {
         $first = new ToolCall('id1', 'tool1');
         $second = new ToolCall('id2', 'tool2');
@@ -406,7 +406,7 @@ final class RunnerTest extends TestCase
                 return new ToolResult($toolCall, 'Answered');
             }
 
-            return ToolResult::deferred($toolCall);
+            return ToolResult::waitingForInput($toolCall);
         });
 
         $runner = new Runner($this->platform(new ToolCallResult([$first, $second, $third])), $toolbox, new FiberToolExecutor($toolbox));
@@ -425,11 +425,11 @@ final class RunnerTest extends TestCase
         $this->assertSame($second, $messages[2]->getToolCall());
     }
 
-    public function testDeferredToolCallEndsAStreamedRunWithTheCallPending()
+    public function testToolCallWaitingForInputEndsAStreamedRunWithTheCallPending()
     {
         $toolCall = new ToolCall('id1', 'tool1');
         $toolbox = $this->createStub(ToolboxInterface::class);
-        $toolbox->method('execute')->willReturn(ToolResult::deferred($toolCall));
+        $toolbox->method('execute')->willReturn(ToolResult::waitingForInput($toolCall));
 
         $stream = new StreamResult((static function () use ($toolCall) {
             yield new TextDelta('Let me check.');

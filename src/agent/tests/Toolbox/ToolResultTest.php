@@ -68,20 +68,20 @@ final class ToolResultTest extends TestCase
         $this->assertSame($source2, $sources[1]);
     }
 
-    public function testIsNotDeferredByDefault()
+    public function testIsNotWaitingForInputByDefault()
     {
         $result = new ToolResult(new ToolCall('call_123', 'my_tool'), 'result');
 
-        $this->assertFalse($result->isDeferred());
+        $this->assertFalse($result->isWaitingForInput());
     }
 
-    public function testDeferredResultHasNoResult()
+    public function testResultWaitingForInputHasNoResult()
     {
         $toolCall = new ToolCall('call_123', 'my_tool');
 
-        $result = ToolResult::deferred($toolCall);
+        $result = ToolResult::waitingForInput($toolCall);
 
-        $this->assertTrue($result->isDeferred());
+        $this->assertTrue($result->isWaitingForInput());
         $this->assertSame($toolCall, $result->getToolCall());
         $this->assertNull($result->getResult());
     }

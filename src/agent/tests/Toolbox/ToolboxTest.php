@@ -431,7 +431,7 @@ final class ToolboxTest extends TestCase
         $this->assertEqualsCanonicalizing(['foo' => 'bar'], $result->getResult());
     }
 
-    public function testDeferredToolCallIsNotExecuted()
+    public function testToolCallWaitingForInputIsNotExecuted()
     {
         $dispatched = [];
         $dispatcher = $this->createMock(EventDispatcherInterface::class);
@@ -440,7 +440,7 @@ final class ToolboxTest extends TestCase
             ->willReturnCallback(static function (object $event, ?string $eventName = null) use (&$dispatched) {
                 $dispatched[] = $event::class;
                 if ($event instanceof ToolCallRequested) {
-                    $event->defer();
+                    $event->waitForInput();
                 }
 
                 return $event;
@@ -450,7 +450,7 @@ final class ToolboxTest extends TestCase
         $toolbox = new Toolbox([new ToolSources()], eventDispatcher: $dispatcher);
         $result = $toolbox->execute($toolCall);
 
-        $this->assertTrue($result->isDeferred());
+        $this->assertTrue($result->isWaitingForInput());
         $this->assertSame($toolCall, $result->getToolCall());
         $this->assertSame([ToolCallRequested::class], $dispatched);
     }
